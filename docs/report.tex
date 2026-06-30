@@ -1,0 +1,117 @@
+\documentclass[11pt,a4paper]{article}
+
+% Antykwa Toruncka if it is installed (Overleaf has it), plain default otherwise.
+\IfFileExists{anttor.sty}{\usepackage[math]{anttor}\usepackage[T1]{fontenc}}{\usepackage[T1]{fontenc}}
+\usepackage[utf8]{inputenc}
+\usepackage[a4paper,margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{titlesec}
+\graphicspath{{.}{docs/}}
+
+\titlespacing*{\section}{0pt}{1.3ex}{0.5ex}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\setlength{\parskip}{0pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\begin{center}
+{\large\textbf{A Matrix Multiplication Hardware Accelerator in VHDL}}\\[2pt]
+Burak Can Arikan \quad\textbar\quad Advanced Logic Design, Roberto Passerone \quad\textbar\quad \today
+\end{center}
+\vspace{2pt}
+
+\section{Overview}
+
+This project is a hardware accelerator for the product $C = A\cdot B$ of two square matrices over signed 8 bit integers. Its core is an $N\times N$ output stationary systolic array~\cite{Kung82, MeadConway80} in VHDL, with $N$ generic so that a single source builds every size. Beside it I built a deliberately frugal reference, a sequential multiplier with one multiply accumulate unit that walks the three nested loops a step per clock. The reference is not the product. It exists to give me a yardstick on identical inputs under identical arithmetic, against which the array can be measured. That same structure, scaled up, sits inside contemporary matrix engines such as the systolic core of Google's TPU~\cite{Jouppi17}.
+
+The project instructions ask for an accelerator of some kind and, above all, for a topic of fair difficulty. A parametric systolic array fits this well, joining a datapath of MAC cells to a dedicated control unit and bringing structural parallelism, pipelining and retiming~\cite{LeisersonSaxe91} together in one grid. The performance section then measures what that buys. Everything runs in simulation.
+
+\section{Architecture}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.56\textwidth]{fig_arch.png}
+\caption{The array for $N=3$. Rows of $A$ enter from the west and columns of $B$ from the north, while each cell holds one element of $C$ and the controller drives the shared control lines from outside the grid.}
+\label{fig:arch}
+\end{figure}
+
+The design is a square mesh of identical MAC cells, one per output element $C[i,j]$. Each cell owns the result it computes and keeps it in a local accumulator, which is what output stationary means. During a multiply the results stay put and only the operands move. Row $i$ of $A$ enters the left of row $i$ and travels east one cell per clock, while column $j$ of $B$ enters the top of column $j$ and travels south at the same rate. The two values that reach a cell on a given clock are exactly the pair its running sum needs. The cell multiplies them, adds the product to its accumulator, and on the next clock passes the operands on to its east and south neighbours. The single register on each hop is what turns the grid into a two dimensional pipeline. A small finite state machine outside the grid loads the matrices, holds a cycle counter, raises the shared enable and clear lines, and at last raises \texttt{done}, the cells carrying no control logic of their own beyond reacting to those lines, which keeps each one tiny and identical to the rest.
+
+\section{Microarchitecture}
+
+\textbf{Processing element.} A cell, the file \texttt{src/pe.vhd}, written in plain synthesizable VHDL~\cite{Chu06}, holds two 8 bit operand registers, one 32 bit accumulator, and the combinational multiply and add between them. On a clock edge with enable high it latches the incoming $a$ and $b$, multiplies them, and adds the product to the accumulator. A high clear line on that same edge resets the accumulator to zero instead, which starts a new matrix from a clean sum. The latched operands leave by the east and south ports one clock later, the single register delay per hop that the array relies on. The widths are deliberate. With signed 8 bit inputs the largest term is small enough that a 32 bit accumulator cannot overflow for any $N$ a real device could accommodate, and since nothing overflows, the integer the hardware computes equals the one the model computes, which makes the testbench comparison exact rather than approximate.
+
+\textbf{Controller and skew.} The state machine in \texttt{src/systolic\_array.vhd} has four states, drawn at the left of Figure~\ref{fig:ctrl}. IDLE waits for a start and copies $A$ and $B$ into registers. CLEAR zeroes the counter and pulses the clear line, which starts every accumulator fresh. RUN keeps enable high while the counter stays below $3(N-1)$ and leaves once it reaches that value. FIN raises \texttt{done} for one cycle and returns to IDLE. From the start pulse to \texttt{done} a multiply takes $3N+1$ cycles. The one part that needs care is the timing of the edge inputs. For $A[i,k]$ and $B[k,j]$ to reach cell $(i,j)$ on the same clock, row $i$ and column $i$ must set out $i$ cycles late, so that travel across the grid aligns the operands. The controller manages this by indexing the stored matrices with $\texttt{cnt}-i$ and driving an edge only while $i \le \texttt{cnt} < i+N$, holding it at zero outside that window, which is harmless since a zero term adds nothing. The staircase at the right of Figure~\ref{fig:ctrl} is the result, and one can credit it with keeping every cell busy while no cell ever needs the global schedule.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.52\textwidth}\centering
+\includegraphics[width=\textwidth]{fig_fsm.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.43\textwidth}\centering
+\includegraphics[width=\textwidth]{fig_skew.png}
+\end{minipage}
+\caption{Left, the controller's four states. Right, the input skew at $N=3$, where index $i$ enters $i$ cycles late and both operand streams form a staircase, the cell $(i,j)$ meeting its matching values on one clock.}
+\label{fig:ctrl}
+\end{figure}
+
+\textbf{Baseline.} The reference in \texttt{src/naive\_mm.vhd} is the leanest route, one MAC unit and a state machine that runs the $i$, $j$, $k$ loops at one multiply and one add per clock, writing a result every $N$ cycles and taking about $N^3$ cycles for a full matrix. Slow and small, it sits at the opposite corner of the design space from the array, which is the whole point of having it.
+
+\section{Verification}
+
+Correctness is checked against a golden model in C, \texttt{model/golden.c}. It emits five directed corner cases before twenty random matrices, namely an all zero product, identity times identity, an all maximum case, an all minimum case, and a maximum times minimum case. The last three push the accumulator to its largest positive and most negative values and thereby exercise the carry chains and the sign. The model writes the operands and the expected products to text. Both testbenches read the same vectors, drive them into the design under test, wait for \texttt{done}, and compare every output element against the expected file, where a single mismatch fails the run. Hardware and model both work in exact 32 bit integers, which makes a pass mean agreement bit for bit and not within a tolerance. A cycle bounded watchdog guards each wait, turning a controller that never raised \texttt{done} into an immediate failure instead of a hang. I ran this for $N$ from 2 to 16 in GHDL~\cite{GHDL}, and every case passed on both designs with zero errors. The same run prints the cycle counts behind the latency figures below, which means the speed comparison and the correctness check come from one simulation on one set of inputs.
+
+\section{Performance}
+
+The array runs in $3N+1$ cycles per multiply and the baseline in $N^3+2$, a gap that widens fast. Table~\ref{tab:lat} shows it, the left panel listing the measured cycles and the right panel plotting latency and area against $N$. At $N=16$ the array finishes a multiply in 49 cycles where the baseline needs 4098. The speedup grows on the order of $N^2/3$, the expected return on $N^2$ multipliers in place of one.
+
+\begin{table}[H]
+\centering\small
+\begin{minipage}[c]{0.40\textwidth}\centering
+\begin{tabular}{cccc}
+\toprule
+$N$ & systolic & naive & speedup \\
+\midrule
+2  & 7  & 10   & 1.4 \\
+4  & 13 & 66   & 5.1 \\
+8  & 25 & 514  & 20.6 \\
+16 & 49 & 4098 & 83.6 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.58\textwidth}\centering
+\includegraphics[width=\textwidth]{fig_performance.png}
+\end{minipage}
+\caption{Cycles per multiply at left, measured in GHDL, the array following $3N+1$ and the baseline $N^3+2$. At right, latency and mapped iCE40 area against $N$ for both designs.}
+\label{tab:lat}
+\end{table}
+
+For area I run each design through the GHDL synthesis backend~\cite{GHDL} into Yosys~\cite{Yosys} and map it onto the iCE40 library, a board free count of lookup tables, flip flops and carry cells. The array grows close to the square of $N$. At $N=8$ it maps to 14375 LUT4 and 2749 carry cells against the baseline's 1263 and 45, with the $N^2$ multipliers and their carry chains accounting for nearly all of it, while the baseline barely grows, since it stays a single MAC whose flip flops rise only because it stores the matrices. The critical path is identical in both designs, one 8 bit multiply followed by a 32 bit add. The array does not lengthen it, it only repeats it per cell and pipelines the operands with a register on each hop, which holds the clock period to one MAC rather than the size of the grid. That makes the cycle count the fair measure of speed here, not a clock frequency I cannot fix without place and route.
+
+Spending area to save cycles only pays off past a certain size. The simplest gauge is the product of area and cycles, lower being better. At $N=4$ the array is worse on this product, about $4.7\times10^{4}$ against $3.2\times10^{4}$. By $N=6$ it has pulled ahead, roughly $1.6\times10^{5}$ against $1.8\times10^{5}$, and at $N=8$ it wins outright, which puts the crossover near $N=6$. Below that the baseline is the sensible choice and above it the array. Power on real silicon I did not measure, since that needs a placed design, but the qualitative point is energy per multiply. The array switches far more logic in any one cycle, yet it finishes in a small fraction of the cycles, and for a large matrix the energy per result can still come out lower even where the instantaneous power is higher. As built the array handles one matrix at a time, which makes its latency and throughput equal, though one could pipeline matrices back to back to hide the load and drain phases and push throughput toward one every $N$ cycles or so.
+
+\section{Reproducibility and limitations}
+
+Everything runs from a \texttt{Makefile} on open tools alone. \texttt{make sim N=8 T=20} builds the golden model and runs both self checking testbenches, \texttt{make area N=8} maps both designs to iCE40 cells, and \texttt{make figs} rebuilds the plots and diagrams. The source is in \texttt{src/}, the testbenches in \texttt{tb/}, and the model in \texttt{model/golden.c}. Two gaps remain. First, without a vendor place and route I report cycle and cell counts but no absolute frequency in MHz, which an open tool such as nextpnr would add. Second, the output is read in parallel through the testbench rather than over a real interface, where a small streaming port or a simple bus wrapper would let this slot into a larger system. Neither changes the result, both would only round out the numbers and the integration.
+
+{\small\sloppy
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+
+\bibitem{Kung82} H. T. Kung, ``Why Systolic Architectures?,'' \textit{Computer}, vol. 15, no. 1, pp. 37-46, Jan. 1982.
+\bibitem{MeadConway80} C. Mead and L. Conway, \textit{Introduction to VLSI Systems}. Reading, MA, USA, Addison-Wesley, 1980.
+\bibitem{Jouppi17} N. P. Jouppi et al., ``In-Datacenter Performance Analysis of a Tensor Processing Unit,'' in \textit{Proc. 44th Annu. Int. Symp. Computer Architecture}, 2017, pp. 1-12.
+\bibitem{LeisersonSaxe91} C. E. Leiserson and J. B. Saxe, ``Retiming Synchronous Circuitry,'' \textit{Algorithmica}, vol. 6, no. 1, pp. 5-35, 1991.
+\bibitem{Chu06} P. P. Chu, \textit{RTL Hardware Design Using VHDL}. Hoboken, NJ, USA, Wiley-IEEE Press, 2006.
+\bibitem{Yosys} C. Wolf, ``Yosys Open SYnthesis Suite,'' YosysHQ. [Online]. Available, https://yosyshq.net/yosys/
+\bibitem{GHDL} T. Gingold, ``GHDL, a VHDL simulator and synthesizer.'' [Online]. Available, https://github.com/ghdl/ghdl
+
+\end{thebibliography}
+}
+
+\end{document}

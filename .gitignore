@@ -1,0 +1,35 @@
+# --- GHDL / simulation artifacts ---
+golden                 # compiled C golden model
+input.txt              # generated test vectors
+expected.txt           # generated reference outputs
+*.vcd                  # waveform dumps
+*.o                    # GHDL analysis objects
+e~*                    # GHDL elaboration objects
+*.cf                   # GHDL library files (work-obj*.cf)
+/tb_systolic           # GHDL simulation executables
+/tb_naive
+
+# --- synthesis output ---
+syn/                   # ghdl synth -> yosys netlists
+
+# --- LaTeX aux (report.pdf is committed on purpose) ---
+*.aux
+*.log
+*.out
+*.toc
+*.xdv
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# --- figure-script python venv ---
+.venv*/
+__pycache__/
+
+# --- macOS / editor / OS noise ---
+.DS_Store
+**/.DS_Store
+*~
+.vscode/
+.idea/
+*.swp
