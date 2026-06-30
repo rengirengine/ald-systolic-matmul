@@ -69,7 +69,7 @@ possible `N`, so the text-file exchange with the testbench remains exact.
 Row `i` of `A` enters the left edge, while column `j` of `B` enters the top edge. Each PE multiplies its operands and forwards them (1 register per hop) to its right and down neighbors. To ensure that 'A[i][k]' and 'B[k][j]' intersect at PE `(i,j)`on the same cycle, the controller skews the edge inputs by indexing the stored matrices with `cnt-i`. After `~3N` cycles, each accumulator reach a final `C[i][j]`.
 
 ## Synthesis
-No board or Vivado needed. GHDL's synth backend emits VHDL that plain Yosys
+No need for a board or even Vivado. GHDL's synth backend emits VHDL that plain Yosys
 reads.
 ```sh
 brew install yosys
