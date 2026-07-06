@@ -1,0 +1,24 @@
+#!/bin/bash
+#PBS -N mm_sweep
+#PBS -q shortGPUQ
+#PBS -l select=1:ncpus=2:mem=16gb
+#PBS -l walltime=06:00:00
+
+set -eu
+source "$HOME/oss-cad-suite/environment"
+
+SRC="$PBS_O_WORKDIR"
+WORK="$HOME/scratch_mm/sweep_$$"
+mkdir -p "$WORK"
+cp -r "$SRC/src" "$SRC/tb" "$SRC/model" "$SRC/Makefile" "$WORK/"
+cd "$WORK"
+
+make versions
+
+for n in 2 4 8 16; do make sim VCD=0 N=$n T=100; done
+make sim VCD=0 N=32 T=25
+make sim VCD=0 N=64 T=5
+
+mkdir -p "$SRC/hpc/results"
+echo "host=$(hostname) date=$(date -u +%FT%TZ)" > "$SRC/hpc/results/sweep_ok.txt"
+rm -rf "$WORK"

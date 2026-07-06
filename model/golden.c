@@ -26,6 +26,10 @@ int main(int argc, char **argv)
     int W = argc > 2 ? atoi(argv[2]) : 8;
     int T = argc > 3 ? atoi(argv[3]) : 20;
     srand(argc > 4 ? (unsigned)atoi(argv[4]) : 1u);
+    const char *pre = argc > 5 ? argv[5] : "";   /* output file prefix */
+    char fni[256], fne[256];
+    snprintf(fni, sizeof fni, "%sinput.txt", pre);
+    snprintf(fne, sizeof fne, "%sexpected.txt", pre);
 
     long lo = -(1L << (W-1)), span = 1L << W;
     long hi = (1L << (W-1)) - 1;   /* largest positive, e.g. 127 */
@@ -35,8 +39,8 @@ int main(int argc, char **argv)
     long *A = malloc(sizeof(long) * N * N);
     long *B = malloc(sizeof(long) * N * N);
 
-    fi = fopen("input.txt", "w");
-    fe = fopen("expected.txt", "w");
+    fi = fopen(fni, "w");
+    fe = fopen(fne, "w");
     fprintf(fi, "%d\n%d\n%d\n", N, W, D + T);
 
     /* 1) all zeros -> C = 0 */

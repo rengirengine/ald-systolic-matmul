@@ -4,10 +4,12 @@ use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
 -- NxN output-stationary systolic array: C = A*B
+-- accum = '1' at start keeps the previous accumulator values, for tiled reuse
 entity systolic_array is
   generic (N : integer := 4);
   port (
     clk, rst, start : in  std_logic;
+    accum           : in  std_logic := '0';
     a, b            : in  mat_t(0 to N-1, 0 to N-1);
     c               : out accmat_t(0 to N-1, 0 to N-1);
     done            : out std_logic
@@ -26,10 +28,11 @@ architecture rtl of systolic_array is
   signal b_bus : mat_t(0 to N, 0 to N-1);   -- b flows north -> south
 
   signal en, clr : std_logic;
+  signal hold    : std_logic := '0';
   signal done_i  : std_logic := '0';
 begin
   en   <= '1' when state = CLEAR or state = RUN else '0';
-  clr  <= '1' when state = CLEAR else '0';
+  clr  <= '1' when state = CLEAR and hold = '0' else '0';
   done <= done_i;
   c    <= acc_s;
 
@@ -50,6 +53,16 @@ begin
     end generate;
   end generate;
 
+  -- psl default clock is rising_edge(clk);
+  -- psl assert never (done = '1' and (state = CLEAR or state = RUN))
+  --   report "systolic: done asserted while computing";
+  -- psl assert always ((state = IDLE and start = '1' and rst = '0') -> next (state = CLEAR))
+  --   report "systolic: start not accepted from idle";
+  -- psl assert always ((done = '1' and start = '0' and rst = '0') -> next (done = '1'))
+  --   report "systolic: done dropped before next start";
+  -- psl assert always (cnt <= 3*(N-1))
+  --   report "systolic: feed counter out of range";
+
   process (clk) begin
     if rising_edge(clk) then
       if rst = '1' then
@@ -61,6 +74,7 @@ begin
             if start = '1' then
               areg   <= a;
               breg   <= b;
+              hold   <= accum;
               done_i <= '0';
               state  <= CLEAR;
             end if;

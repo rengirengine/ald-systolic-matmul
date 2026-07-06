@@ -26,6 +26,14 @@ begin
   done <= done_i;
   c    <= creg;
 
+  -- psl default clock is rising_edge(clk);
+  -- psl assert never (done = '1' and state = MAC)
+  --   report "naive: done asserted while computing";
+  -- psl assert always ((state = IDLE and start = '1' and rst = '0') -> next (state = MAC))
+  --   report "naive: start not accepted from idle";
+  -- psl assert always ((done = '1' and start = '0' and rst = '0') -> next (done = '1'))
+  --   report "naive: done dropped before next start";
+
   process (clk)
     variable p : signed(ACC_W-1 downto 0);
   begin

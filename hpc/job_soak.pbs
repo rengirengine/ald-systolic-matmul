@@ -1,0 +1,26 @@
+#!/bin/bash
+#PBS -N mm_soak
+#PBS -q shortGPUQ
+#PBS -l select=1:ncpus=1:mem=4gb
+#PBS -l walltime=02:00:00
+#PBS -J 1-32
+
+set -eu
+source "$HOME/oss-cad-suite/environment"
+
+SEED="${PBS_ARRAY_INDEX:-1}"
+SRC="$PBS_O_WORKDIR"
+
+WORK="$HOME/scratch_mm/soak_seed${SEED}_$$"
+mkdir -p "$WORK"
+cp -r "$SRC/src" "$SRC/tb" "$SRC/model" "$SRC/Makefile" "$WORK/"
+cd "$WORK"
+
+make versions
+make soak N=4 T=10000 SEED="$SEED"
+make soak N=8 T=2000  SEED="$SEED"
+
+mkdir -p "$SRC/hpc/results"
+echo "seed=$SEED host=$(hostname) date=$(date -u +%FT%TZ) tests=12010" \
+  > "$SRC/hpc/results/soak_ok_${SEED}.txt"
+rm -rf "$WORK"

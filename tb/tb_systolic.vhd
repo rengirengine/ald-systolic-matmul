@@ -58,6 +58,8 @@ begin
         exit when done = '1';
         assert cyc < 16*N + 32 report "timeout: done never asserted" severity failure;
       end loop;
+      assert cyc = 3*N + 1
+        report "latency model broken: got " & integer'image(cyc) severity error;
 
       for i in 0 to N-1 loop
         for j in 0 to N-1 loop
