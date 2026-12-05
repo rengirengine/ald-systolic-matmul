@@ -3,9 +3,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
--- byte-serial wrapper so the cores fit real pins: A then B stream in one
--- word per cycle, the product streams out one byte per cycle, MSB first.
--- CORE picks which multiplier sits inside, for a fair timing comparison.
+-- Byte-serial wrapper that keeps the pin count within what a real FPGA offers.
+-- A and then B arrive one word per cycle, and C leaves one byte per cycle,
+-- most significant byte first. The CORE generic selects the multiplier
+-- inside, so all three cores are timed behind the same interface.
 entity mm_stream is
   generic (N : integer := 4; CORE : string := "systolic");
   port (

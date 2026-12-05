@@ -1,6 +1,9 @@
-/* reference model + test vectors:
-   input.txt = N, W, T, then A and B per test; expected.txt = C per test.
-   T directed corner cases are emitted first, then the random vectors. */
+/* Reference model and test vector generator.
+   input.txt holds N, W and the number of tests, then A and B of every test;
+   expected.txt holds C of every test. Five directed corner cases come first,
+   followed by T random tests.
+
+       golden N W T SEED [prefix] */
 #include <stdio.h>
 #include <stdlib.h>
 

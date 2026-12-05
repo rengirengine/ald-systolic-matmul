@@ -3,7 +3,8 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
--- baseline: one MAC, i/j/k loop, ~N^3 cycles
+-- Baseline with a single multiply-accumulate unit that runs through the
+-- i, j and k loops, about N^3 cycles per product.
 entity naive_mm is
   generic (N : integer := 4);
   port (

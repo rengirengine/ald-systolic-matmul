@@ -3,7 +3,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
--- MAC cell: acc += a*b, forward a east and b south
+-- Processing element: acc += a*b, and the operands move on, a east and b south.
 entity pe is
   port (
     clk, rst, en, clr : in  std_logic;

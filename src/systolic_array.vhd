@@ -3,8 +3,9 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
--- NxN output-stationary systolic array: C = A*B
--- accum = '1' at start keeps the previous accumulator values, for tiled reuse
+-- N x N output-stationary systolic array computing C = A*B. With accum = '1'
+-- at start the accumulators keep their values, which tiled_mm needs to sum
+-- the partial products of several tiles.
 entity systolic_array is
   generic (N : integer := 4);
   port (
@@ -36,7 +37,8 @@ begin
   done <= done_i;
   c    <= acc_s;
 
-  -- skewed edge feed: row i of A and col i of B delayed by i cycles
+  -- Skewed feed at the edges: row i of A and column i of B are delayed by
+  -- i cycles, so matching operands meet in the right PE.
   feed : for i in 0 to N-1 generate
     a_bus(i, 0) <= areg(i, cnt-i) when state = RUN and cnt >= i and cnt < i+N else (others => '0');
     b_bus(0, i) <= breg(cnt-i, i) when state = RUN and cnt >= i and cnt < i+N else (others => '0');

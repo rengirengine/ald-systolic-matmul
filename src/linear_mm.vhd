@@ -3,7 +3,8 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
--- middle ground: one row of N MACs, a(i,k) broadcast to all columns, ~N^2 cycles
+-- One row of N multiply-accumulate units. a(i,k) is broadcast to all columns,
+-- so a product takes about N^2 cycles.
 entity linear_mm is
   generic (N : integer := 4);
   port (

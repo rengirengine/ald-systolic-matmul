@@ -3,9 +3,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.mm_pkg.all;
 
--- MxM matrix product on a fixed NxN systolic array, M a multiple of N.
--- Output tile (ti,tj) stays in the array accumulators while the tk tiles
--- of A and B stream through, then the tile is copied out and the next begins.
+-- M x M matrix product on a fixed N x N systolic array, M a multiple of N.
+-- The output tile (ti, tj) stays in the array's accumulators while the tk
+-- tiles of A and B stream through; then the tile is copied out and the next
+-- one begins.
 entity tiled_mm is
   generic (N : integer := 4; M : integer := 8);
   port (
@@ -38,7 +39,7 @@ begin
   done <= done_i;
   c    <= creg;
 
-  -- current A and B subtiles, muxed out of the operand registers
+  -- current tiles of A and B, selected from the operand registers
   cut : for x in 0 to N-1 generate
     cuty : for y in 0 to N-1 generate
       at(x, y) <= areg(ti*N + x, tk*N + y);
