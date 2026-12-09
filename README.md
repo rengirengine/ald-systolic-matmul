@@ -1,8 +1,8 @@
 # ald-systolic-matmul
 
-Matrix multiplication hardware in VHDL-2008, written for the Advanced Logic Design course. The main design is a parametric N x N output-stationary systolic array that computes C = A·B for signed integer matrices. Two simpler cores, a row of N multipliers and a single multiplier, serve as reference points for the area/speed comparison. A tiling controller runs M x M products on the fixed N x N array, and a byte-serial wrapper puts each core behind a narrow interface so that place-and-route can report a realistic maximum clock frequency.
+This repository contains VHDL-2008 designs for matrix multiplication, written for the Advanced Logic Design course. The main design is a parametric N-by-N output-stationary systolic array that computes the product C of two signed integer matrices A and B. The repository also includes two simpler cores for the comparison of area and speed, one with a row of N multipliers and one with a single multiplier. The tiling controller computes M-by-M products on the fixed N-by-N array by dividing the matrices into N-by-N tiles. To obtain a realistic maximum clock frequency (Fmax) from place-and-route, the byte-serial wrapper connects the selected core to a narrow interface.
 
-All designs are checked in GHDL against a C reference model and synthesised for a Lattice iCE40 HX8K with open-source tools (Yosys, nextpnr, icetime); no board is needed.
+The designs are verified in GHDL against a reference model written in C. They are synthesized for a Lattice iCE40 HX8K with the open-source tools Yosys, nextpnr and icetime. Neither verification nor synthesis requires a physical board.
 
 ## Designs
 
@@ -12,35 +12,37 @@ All designs are checked in GHDL against a C reference model and synthesised for 
 | `linear_mm` | N | N² + 2 | 18 | 47.0 MHz |
 | `naive_mm` | 1 | N³ + 2 | 66 | 46.0 MHz |
 
-The frequencies were measured with each core inside the same streaming wrapper, `mm_stream`. `tiled_mm` computes an M x M product, M a multiple of N, in (M/N)³ · (3N + 2) + (M/N)² + 2 cycles.
+The Fmax values were measured with the three cores placed and routed inside the same streaming wrapper, `mm_stream`. For an M-by-M product, where M is a multiple of N, `tiled_mm` requires (M/N)³ · (3N + 2) + (M/N)² + 2 cycles.
 
 ### Systolic array
 
-Each processing element multiplies its two operands, adds the product to its accumulator and passes the operands on, A to the right and B downwards, with one register per hop. Row i of A enters at the left edge and column j of B at the top. The controller delays row i and column i by i cycles, so `A[i][k]` and `B[k][j]` meet in PE (i, j) in the same cycle. After 3N + 1 cycles every accumulator holds its element of C.
+Each processing element (PE) multiplies its two operands and adds the product to its accumulator. Through a pipeline register, it forwards the A operand to its right neighbor and the B operand to the neighbor below. Row i of A enters the array at the left edge, while column j of B enters at the top. Because the controller delays row i of A and column i of B by i cycles, the operands `A[i][k]` and `B[k][j]` reach PE (i, j) in the same cycle. After 3N + 1 cycles, the accumulator of PE (i, j) holds element (i, j) of C.
 
 ### Tiling
 
-`tiled_mm` keeps one output tile (ti, tj) in the accumulators of the array while the tiles of A and B along k pass through it. An `accum` input on the array suppresses the clearing of the accumulators at the start of a pass, which allows the partial products to accumulate across tiles. After the last k tile, the controller copies the finished tile out and starts the next one.
+The tiling controller `tiled_mm` keeps one output tile (ti, tj) in the accumulators while the array processes the corresponding tiles of A and B along the k dimension. The array has an `accum` input that prevents the accumulators from being cleared at the start of a pass. With `accum` asserted, the partial products of successive k tiles are summed in the same accumulators. The controller reads the completed tile from the accumulators after the last k tile and then begins the next output tile.
 
 ## Verification
 
-Every design has a self-checking testbench. `model/golden.c` writes the test vectors and the expected results: five directed corner cases (zeros, identity, all largest positive values, all largest negative values, and largest positive times largest negative) followed by T random cases, all from a given seed. On every test the testbench compares C element by element and also asserts that the measured latency equals the closed-form value from the table above, so a broken schedule fails even when the numbers are right. A cycle watchdog catches a `done` signal that never arrives, and PSL assertions on the control FSMs are evaluated by GHDL during simulation.
+All five designs have self-checking testbenches. For a given seed, the reference model in `model/golden.c` generates the test vectors together with the expected results. The vectors begin with five directed corner cases, which use zero matrices, the identity matrix, matrices filled with the largest positive value, matrices filled with the largest negative value, and the product of these two extremes. After the corner cases come T random cases.
 
-The 32-bit accumulator cannot overflow for 8-bit inputs at any array size used here, which keeps the text-file exchange between model and testbench exact.
+The testbenches compare C with the expected result element by element. They also assert that the measured latency equals the closed-form value given above. With this latency check, designs with a faulty schedule fail even when their results are correct. The testbenches include a watchdog that reports a failure if the `done` signal does not arrive within a cycle limit. During simulation, GHDL evaluates PSL assertions on the control FSMs as well.
+
+The integer values that the model and the testbenches exchange through text files are exact, because the 32-bit accumulator cannot overflow with 8-bit inputs at any array size used in this project.
 
 ## Running the simulations
 
-Requirements: [GHDL](https://github.com/ghdl/ghdl) with VHDL-2008 support, a C compiler and, for waveforms, [GTKWave](https://gtkwave.sourceforge.net/). The [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build) contains GHDL, GTKWave and the synthesis tools in one package. On macOS, `brew install ghdl gtkwave` works as well.
+The simulations require [GHDL](https://github.com/ghdl/ghdl) with VHDL-2008 support and a C compiler. To view waveforms, you need [GTKWave](https://gtkwave.sourceforge.net/). The [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build) provides GHDL and GTKWave together with the synthesis tools in one package. On macOS, both programs can also be installed with `brew install ghdl gtkwave`.
 
 ```sh
 make sim                 # vectors from the C model, then all five testbenches
 make sim N=8 W=8 T=50    # larger array, more random tests
-make sim-tiled M=16 N=4  # 16x16 matrices on the 4x4 array
+make sim-tiled M=16 N=4  # 16-by-16 matrices on the 4-by-4 array
 make wave-systolic       # open the systolic waveform in GTKWave
 make clean
 ```
 
-A passing run prints one line per design:
+On success, `make sim` prints one line per design.
 
 ```
 systolic N=4 errors=0 cycles=13
@@ -50,9 +52,9 @@ tiled    N=4 M=8 errors=0 cycles=118
 stream   N=4 errors=0
 ```
 
-`DATA_W` (8) and `ACC_W` (32) are constants in `src/mm_pkg.vhd`; `N` and `M` are generics and can be set on the command line. `make sim SEED=2` gives a new, independent set of random vectors, and `VCD=0` turns off waveform dumping for long runs.
+The data width `DATA_W` (8 bits) and the accumulator width `ACC_W` (32 bits) are constants in `src/mm_pkg.vhd`. The array size `N` and the matrix size `M` are generics that can be set on the command line. Changing the seed, as in `make sim SEED=2`, produces a new, independent set of random vectors. For long runs, setting `VCD=0` disables waveform dumping.
 
-The Homebrew build of GHDL ships an unsigned `libgcc_s.1.1.dylib`, which macOS refuses to load. Signing the binaries ad hoc once, and again after every upgrade, solves it:
+The Homebrew build of GHDL includes an unsigned `libgcc_s.1.1.dylib`, which macOS does not load. To resolve the problem, sign the binaries ad hoc with the commands below, and repeat the signing whenever Homebrew upgrades GHDL.
 
 ```sh
 B=$(dirname "$(readlink -f /opt/homebrew/bin/ghdl)")
@@ -62,18 +64,18 @@ ghdl --version
 
 ## Synthesis and timing
 
-GHDL's synthesis backend writes Verilog that Yosys reads directly, and nextpnr with icetime gives the timing after place-and-route.
+The synthesis backend of GHDL produces Verilog that Yosys reads directly. After nextpnr has placed and routed the design, icetime reports its timing.
 
 ```sh
 brew install yosys icestorm nextpnr-ice40
 make area N=8      # LUT4, flip-flop and carry counts of the three cores
 make timing N=4    # Fmax of each core inside mm_stream
-make versions      # tool versions, for the record
+make versions      # tool versions, for reproducibility
 ```
 
 ## Runs on the UniTN cluster
 
-Long campaigns ran on the University of Trento's hpc3 cluster (PBS Pro). The cluster has no EDA modules, so `hpc/setup_oss_cad.sh` installs a pinned OSS CAD Suite release into the home directory and records its URL in `~/oss-cad-suite/INSTALLED_FROM`. Access details are on the [UniTN HPC service page](https://servicedesk.unitn.it/go/en?s=S00111); off campus the VPN is required.
+The long verification campaigns were run on hpc3, the PBS Pro cluster of the University of Trento. Because the cluster does not provide EDA modules, the script `hpc/setup_oss_cad.sh` installs a pinned release of the OSS CAD Suite in the home directory and records its download URL in `~/oss-cad-suite/INSTALLED_FROM`. Instructions for obtaining access are on the [UniTN HPC service page](https://servicedesk.unitn.it/go/en?s=S00111). Access from outside the campus requires the university VPN.
 
 ```sh
 # from the laptop: copy the project
@@ -89,14 +91,14 @@ make sim VCD=0 && make clean
 # submit the four campaigns
 qsub hpc/job_soak.pbs    # random soak, 32 seeds as a job array
 qsub hpc/job_sweep.pbs   # full suite up to N=64
-qsub hpc/job_tiled.pbs   # tiled products up to 256x256
+qsub hpc/job_tiled.pbs   # tiled products up to 256-by-256
 qsub hpc/job_synth.pbs   # area up to N=16, place-and-route timing
 qstat -u $USER
 ```
 
-Each job copies `src`, `tb`, `model` and the Makefile into its own scratch directory, so the array jobs never share a GHDL work library or vector files. Because the scripts run with `set -e`, a job writes its marker file in `hpc/results/` only if every assertion passed; a missing marker points to the failed job or seed, which can be resubmitted alone with `qsub -J <s>-<s> hpc/job_soak.pbs`. If the queue name `shortGPUQ` has changed, `qstat -Q` lists the current queues.
+The jobs of a PBS job array do not share a GHDL work library or vector files, because each job copies `src`, `tb`, `model` and the Makefile into its own scratch directory. With `set -e` in the scripts, the jobs write their marker files to `hpc/results/` only if all of their assertions pass. If the marker of a job or seed is missing, that job or seed has failed and can be resubmitted on its own. To resubmit soak seed `<s>`, run `qsub -J <s>-<s> hpc/job_soak.pbs`. The job scripts use the queue `shortGPUQ`. If its name has changed, `qstat -Q` lists the current queues.
 
-The campaign of 3 July 2026 passed completely. The soak run covered 32 seeds with 12,010 vectors each on all five designs, 1.92 million matrix products without a mismatch. The sweep was clean up to N = 64, the tiled run reached 256 x 256 operands on a 16 x 16 array in 205,058 cycles, exactly as the latency formula predicts, and the timing results on the cluster were within 1 MHz of those from the laptop toolchain. `hpc/results/` contains the markers of the soak seeds and of the synthesis job.
+All checks in the campaign of July 3, 2026, passed. In the soak run, 32 seeds with 12,010 vectors per seed were applied to the five designs. The resulting 1.92 million matrix products matched the reference model without exception. The sweep of the full suite passed for values of N up to 64. The tiled run reached 256-by-256 operands on a 16-by-16 array. Its largest product took 205,058 cycles, exactly the value of the latency formula for these sizes. On the cluster, the timing results after place-and-route differed by less than 1 MHz from those of the laptop toolchain. The directory `hpc/results/` holds the markers of the soak seeds and of the synthesis job.
 
 ## Files
 
